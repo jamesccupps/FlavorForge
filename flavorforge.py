@@ -3626,9 +3626,24 @@ class AIChef:
                                   args=(prompt, callback, error_callback, should_stop))
         thread.start()
 
+    def _ollama_endpoint(self, path: str) -> str:
+        """The Ollama URL from the settings joined to an API path.
+
+        Only http and https are accepted. urllib also opens file:// and
+        other schemes, and a URL typed without a scheme ("localhost:11434")
+        failed with Python's "unknown url type: 'localhost'". Neither is an
+        attack -- the setting is the user's own -- but both deserve a plain
+        message, and a static scan rightly flags an unchecked scheme.
+        """
+        base = self.ollama_url.strip().rstrip("/")
+        if urllib.parse.urlparse(base).scheme not in ("http", "https"):
+            raise ValueError(f"The Ollama URL must start with http:// or https:// "
+                             f"(it is {self.ollama_url!r}).")
+        return base + path
+
     def _ollama_generate(self, prompt, callback, error_callback, should_stop=None):
         try:
-            url = f"{self.ollama_url}/api/generate"
+            url = self._ollama_endpoint("/api/generate")
             payload = json.dumps({
                 "model": self.ollama_model,
                 "prompt": prompt,
@@ -3802,7 +3817,7 @@ class AIChef:
         """Test if the configured provider is reachable."""
         try:
             if self.provider == "ollama":
-                url = f"{self.ollama_url}/api/tags"
+                url = self._ollama_endpoint("/api/tags")
                 req = urllib.request.Request(url)
                 with urllib.request.urlopen(req, timeout=5) as resp:
                     data = json.loads(resp.read().decode("utf-8"))

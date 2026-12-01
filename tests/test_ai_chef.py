@@ -425,6 +425,28 @@ def test_an_ollama_timeout_says_the_model_may_still_be_loading(ffmod, chef, stub
     assert done == []
 
 
+@pytest.mark.parametrize("url", ["localhost:11434", "file:///etc/passwd", "ftp://example.org"])
+def test_an_ollama_url_without_http_is_refused_plainly(chef, url):
+    """urllib opens file:// too, and "localhost:11434" failed with "unknown
+    url type: 'localhost'". Bandit flags the unchecked scheme (B310)."""
+    chef.provider, chef.ollama_url = "ollama", url
+    errors, done = [], []
+    chef._ollama_generate("p", lambda t: done.append(t), errors.append)
+    assert errors and "must start with http:// or https://" in errors[0], errors
+    assert done == []
+    ok, msg = chef.test_connection()
+    assert not ok and "http://" in msg
+
+
+def test_a_trailing_slash_on_the_ollama_url_is_fine(chef, stub):
+    s = stub(body=_ndjson({"response": "ok", "done": True}), content_type="application/x-ndjson")
+    chef.provider = "ollama"
+    chef.ollama_url = s.url.rsplit("/v1/", 1)[0] + "/"
+    chunks = []
+    chef._ollama_generate("p", lambda t: chunks.append(t), lambda e: chunks.append(("err", e)))
+    assert s.requests[0]["path"] == "/api/generate", s.requests[0]["path"]
+
+
 def test_an_ollama_reply_cut_at_its_length_limit_says_so(chef, stub):
     s = stub(body=_ndjson({"response": "2. Add the "},
                           {"response": "", "done": True, "done_reason": "length"}),
